@@ -3,132 +3,175 @@
 
   var script = document.currentScript;
   var tokenEndpoint = script && script.getAttribute('data-token-endpoint');
-  var apiBase = script && script.getAttribute('data-api-base');
+  var apiBase       = script && script.getAttribute('data-api-base');
+  var wpNonce       = script && script.getAttribute('data-nonce');
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
 
   /**
-   * Sanitize token to prevent XSS
+   * Validate the base URL received from the WordPress option.
+   * Returns the normalised origin (https://...) or null on failure.
    */
-  function sanitizeToken(token) {
-    if (!token || typeof token !== 'string') {
-      return null;
-    }
-    // Only allow alphanumeric, hyphens, underscores (common token format)
-    if (!/^[a-zA-Z0-9_-]+$/.test(token)) {
-      console.error('[Insertabot] Invalid token format detected');
-      return null;
-    }
-    return token;
-  }
-
-  /**
-   * Load remote widget script
-   */
-  function loadRemote(token) {
+  function validateApiBase(raw) {
+    if (!raw || typeof raw !== 'string') return null;
     try {
-      var s = document.createElement('script');
-      s.async = true;
-
-      // Safely construct script URL with validation
-      var baseUrl = '';
-      if (apiBase && typeof apiBase === 'string') {
-        // Validate URL to prevent XSS
-        try {
-          var url = new URL(apiBase);
-          if (url.protocol === 'https:' || url.protocol === 'http:') {
-            baseUrl = url.origin;
-          }
-        } catch (e) {
-          console.error('[Insertabot] Invalid API base URL');
-          return;
-        }
-      }
-      s.src = baseUrl + '/widget.js';
-
-      // Sanitize token before setting attribute
-      if (token) {
-        var sanitizedToken = sanitizeToken(token);
-        if (sanitizedToken) {
-          s.setAttribute('data-widget-token', encodeURIComponent(sanitizedToken));
-        } else {
-          console.warn('[Insertabot] Token validation failed, loading without token');
-        }
-      }
-
-      // Add error handling for script loading
-      s.onerror = function () {
-        console.error('[Insertabot] Failed to load widget script from: ' + s.src);
-      };
-
-      s.onload = function () {
-        console.log('[Insertabot] Widget script loaded successfully');
-      };
-
-      document.head.appendChild(s);
-    } catch (error) {
-      console.error('[Insertabot] Error loading remote widget:', error);
+      var url = new URL(raw);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+      return url.origin; // strip any path/query that may have crept in
+    } catch (e) {
+      return null;
     }
   }
+
+  /**
+   * Basic sanity-check for the worker session token format.
+   * The worker issues tokens as:  wt_<48 hex chars>
+   */
+  function validateSessionToken(tok) {
+    return typeof tok === 'string' && /^wt_[0-9a-f]{48}$/.test(tok);
+  }
+
+  /**
+   * Abort-controller-aware fetch with a hard timeout.
+   *
+   * @param {string}   url
+   * @param {object}   options  - standard fetch options
+   * @param {number}   ms       - timeout in milliseconds
+   * @returns {Promise<Response>}
+   */
+  function fetchWithTimeout(url, options, ms) {
+    // Validate URL to prevent SSRF
+    var validatedUrl;
+    try {
+      var parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+        throw new Error('Invalid URL protocol');
+      }
+      validatedUrl = parsedUrl.href;
+    } catch (e) {
+      return Promise.reject(new Error('Invalid URL: ' + e.message));
+    }
+
+    var controller = null;
+    var tid        = null;
+    var opts       = options || {};
+
+    if (typeof AbortController !== 'undefined') {
+      try {
+        controller  = new AbortController();
+        opts.signal = controller.signal;
+        tid = setTimeout(function () {
+          controller.abort();
+        }, ms);
+      } catch (e) {
+        // AbortController unavailable — continue without timeout signal
+      }
+    }
+
+    return fetch(validatedUrl, opts).then(function (res) {
+      if (tid) clearTimeout(tid);
+      return res;
+    }, function (err) {
+      if (tid) clearTimeout(tid);
+      throw err;
+    });
+  }
+
+  /**
+   * Dynamically inject the remote widget script, passing the session token
+   * via data-session-token (NOT data-api-key — the raw key is never exposed).
+   */
+  function loadWidget(sessionToken, baseUrl) {
+    if (!validateSessionToken(sessionToken)) {
+      console.error('[Insertabot] Session token validation failed; widget will not load.');
+      return;
+    }
+
+    var s = document.createElement('script');
+    s.async = true;
+    s.src   = baseUrl + '/widget.js';
+    s.setAttribute('data-session-token', sessionToken);
+    s.setAttribute('data-api-base', baseUrl);
+
+    s.onerror = function () {
+      console.error('[Insertabot] Failed to load widget script from: ' + s.src);
+    };
+
+    document.head.appendChild(s);
+  }
+
+  // ── Guard: required attributes must be present ────────────────────────────
 
   if (!tokenEndpoint) {
-    // No endpoint configured: load remote script without exposing key
-    loadRemote();
+    console.error('[Insertabot] Missing data-token-endpoint attribute.');
     return;
   }
 
-  // Create abort controller for fetch timeout (with browser support check)
-  var controller = null;
-  var timeoutId = null;
-  var fetchOptions = { credentials: 'same-origin' };
-
-  // Only use AbortController if supported
-  if (typeof AbortController !== 'undefined') {
-    try {
-      controller = new AbortController();
-      fetchOptions.signal = controller.signal;
-      timeoutId = setTimeout(function () {
-        controller.abort();
-        console.warn('[Insertabot] Token request timed out');
-        loadRemote(); // Fallback to loading without token
-      }, 5000); // 5 second timeout
-    } catch (error) {
-      console.warn('[Insertabot] AbortController not available:', error);
-    }
+  var baseUrl = validateApiBase(apiBase);
+  if (!baseUrl) {
+    console.error('[Insertabot] Missing or invalid data-api-base attribute.');
+    return;
   }
 
-  fetch(tokenEndpoint, fetchOptions).then(function (res) {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-    if (!res.ok) {
-      throw new Error('Token request failed with status: ' + res.status);
-    }
-    try {
-      return res.json();
-    } catch (e) {
-      throw new Error('Invalid JSON response');
-    }
-  }).then(function (json) {
-    if (json && json.token) {
-      var sanitizedToken = sanitizeToken(json.token);
-      if (sanitizedToken) {
-        loadRemote(sanitizedToken);
-      } else {
-        console.error('[Insertabot] Token validation failed');
-        loadRemote();
+  // ── Step 1: fetch the ephemeral HMAC token from WordPress ─────────────────
+  //
+  // WordPress signs the token server-side using the customer's api_key as the
+  // HMAC secret. The raw api_key is never sent to the browser.
+
+  var wpFetchOptions = {
+    credentials: 'same-origin',
+    headers: wpNonce ? { 'X-WP-Nonce': wpNonce } : {}
+  };
+
+  fetchWithTimeout(tokenEndpoint, wpFetchOptions, 5000)
+    .then(function (res) {
+      if (!res.ok) {
+        throw new Error('WP token request failed: ' + res.status);
       }
-    } else {
-      console.warn('[Insertabot] No token in response');
-      loadRemote();
-    }
-  }).catch(function (error) {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-    if (error && error.name === 'AbortError') {
-      console.error('[Insertabot] Token request aborted due to timeout');
-    } else {
-      console.error('[Insertabot] Token request failed:', error && error.message ? error.message : 'Unknown error');
-    }
-    loadRemote();
-  });
+      return res.json();
+    })
+    .then(function (json) {
+      if (!json || typeof json.token !== 'string' || !json.token) {
+        throw new Error('No token in WP response');
+      }
+
+      var ephemeralToken = json.token;
+
+      // ── Step 2: exchange the ephemeral token with the Cloudflare Worker ──
+      //
+      // The Worker verifies the HMAC, consumes the nonce (replay protection),
+      // and returns a short-lived session_token stored in KV.
+      // This exchange happens entirely server-side (Worker); the raw api_key
+      // is never visible to the browser at any point.
+
+      return fetchWithTimeout(
+        baseUrl + '/v1/widget-token/exchange',
+        {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ token: ephemeralToken })
+        },
+        8000
+      );
+    })
+    .then(function (res) {
+      if (!res.ok) {
+        throw new Error('Worker token exchange failed: ' + res.status);
+      }
+      return res.json();
+    })
+    .then(function (json) {
+      if (!json || !json.session_token) {
+        throw new Error('No session_token in exchange response');
+      }
+
+      // ── Step 3: load the widget with the session token ───────────────────
+      loadWidget(json.session_token, baseUrl);
+    })
+    .catch(function (err) {
+      var msg = (err && err.name === 'AbortError')
+        ? 'Request timed out'
+        : (err && err.message ? err.message : 'Unknown error');
+      console.error('[Insertabot] Token exchange failed:', msg);
+    });
 })();
