@@ -3,7 +3,7 @@ Contributors: m1styk
 Tags: chatbot, ai, chat, support, customer service
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.3
+Stable tag: 1.0.5
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -204,6 +204,13 @@ Visit your [dashboard](https://insertabot.io/dashboard) or click the upgrade lin
 5. Real-time web search in action
 
 == Changelog ==
+
+= 1.0.5 =
+* Fix: Added X-API-Key to fetch headers to avoid hitting auth guard and returning 401 before reaching checkout logic
+
+= 1.0.4 =
+* Added: Diagnostics.php - Add ?insertabot_debug1 to the end of your URL for api specs
+* Added: TROUBLESHOOTING.md - A follow-along troubleshooting guide for chatbot functionality
 
 = 1.0.3 =
 * Fix: Widget no longer requires manual script tag in footer — plugin now injects it automatically on all pages
