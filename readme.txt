@@ -3,7 +3,7 @@ Contributors: m1styk
 Tags: chatbot, ai, chat, support, customer service
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -204,6 +204,9 @@ Visit your [dashboard](https://insertabot.io/dashboard) or click the upgrade lin
 5. Real-time web search in action
 
 == Changelog ==
+
+= 1.0.6 =
+* Fix: Corrected API base URL from api.insertabot.io (unresolvable) to insertabot.io to match Cloudflare Worker routes
 
 = 1.0.5 =
 * Fix: Added X-API-Key to fetch headers to avoid hitting auth guard and returning 401 before reaching checkout logic
