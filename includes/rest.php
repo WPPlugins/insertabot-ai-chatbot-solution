@@ -6,7 +6,7 @@
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
-    wp_die( 'Direct access not allowed.' );
+    exit;
 }
 
 add_action( 'rest_api_init', 'insertabot_register_rest_routes' );
@@ -51,9 +51,9 @@ function insertabot_widget_token_endpoint( WP_REST_Request $request ) {
     // ------------------------------------------------------------------ //
     $client_ip = insertabot_get_request_ip();
     $rate_key  = 'insertabot_token_rl_' . hash( 'sha256', $client_ip );
-    $hits      = (int) get_transient( $rate_key );
+    $window    = get_transient( $rate_key );
 
-    if ( $hits >= 20 ) {
+    if ( is_array( $window ) && isset( $window['hits'] ) && $window['hits'] >= 20 ) {
         return new WP_Error(
             'rate_limited',
             'Too many token requests. Please try again later.',
@@ -61,11 +61,12 @@ function insertabot_widget_token_endpoint( WP_REST_Request $request ) {
         );
     }
 
-    // Increment counter only; set expiration only on first hit
-    if ( $hits === 0 ) {
-        set_transient( $rate_key, 1, 60 );
+    // Use a windowed counter that avoids reaching into WP internals
+    if ( ! is_array( $window ) || ! isset( $window['hits'], $window['start'] ) ) {
+        set_transient( $rate_key, array( 'hits' => 1, 'start' => time() ), 60 );
     } else {
-        set_transient( $rate_key, $hits + 1, get_option( '_transient_timeout_' . $rate_key ) - time() );
+        $remaining = 60 - ( time() - (int) $window['start'] );
+        set_transient( $rate_key, array( 'hits' => $window['hits'] + 1, 'start' => $window['start'] ), max( $remaining, 1 ) );
     }
 
     // ------------------------------------------------------------------ //
@@ -118,12 +119,20 @@ function insertabot_widget_token_endpoint( WP_REST_Request $request ) {
         'timestamp' => $timestamp,
     ) );
 
-    return rest_ensure_response(
+    $response = rest_ensure_response(
         array(
             'token'      => $token,
             'expires_at' => $timestamp + $ttl,
         )
     );
+
+    // Prevent any cache layer from serving a stale token to multiple visitors.
+    // Each token embeds a single-use nonce; a cached response would cause the
+    // second requester to receive a 401 "Token already used" from the Worker.
+    $response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+    $response->header( 'Pragma', 'no-cache' );
+
+    return $response;
 }
 
 /**

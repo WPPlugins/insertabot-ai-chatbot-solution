@@ -3,24 +3,25 @@
  * Plugin Name: Insertabot - AI Chatbot Solution
  * Plugin URI: https://insertabot.io
  * Description: Add a customizable AI chatbot to your WordPress site. Real-time web search, unlimited conversations. Get your free API key at insertabot.io
- * Version: 1.0.8
+ * Version: 1.0.9
  * Author: Mistyk Media
  * Author URI: https://mistykmedia.com
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: insertabot-ai-chatbot-solution
  * Domain Path: /languages
- * Requires at least: 5.9
- * Requires PHP: 7.4
+ * Requires at least: 6.1
+ * Requires PHP: 8.0
+ * Tested up to: 7.1
  */
 
 // Exit if accessed directly
 if (!defined('ABSPATH')) {
-    wp_die('Direct access not allowed.');
+    exit;
 }
 
 // Define plugin constants
-define('INSERTABOT_VERSION', '1.0.8');
+define('INSERTABOT_VERSION', '1.0.9');
 define('INSERTABOT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('INSERTABOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('INSERTABOT_API_URL', 'https://insertabot.io');
@@ -33,7 +34,6 @@ $insertabot_required_files = array(
     'includes/admin-settings.php',
     'includes/rest.php',
     'includes/privacy.php',
-    'includes/diagnostics.php',
 );
 
 foreach ( $insertabot_required_files as $insertabot_file ) {
@@ -114,8 +114,7 @@ class Insertabot_Plugin {
      * Enqueue admin styles
      */
     public function enqueue_admin_styles($hook) {
-        // Check for both menu page slugs (top-level menu and settings submenu)
-        if ('toplevel_page_insertabot' !== $hook && 'settings_page_insertabot-settings' !== $hook) {
+        if ('settings_page_insertabot-settings' !== $hook) {
             return;
         }
 

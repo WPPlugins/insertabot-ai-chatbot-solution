@@ -6,7 +6,7 @@
  */
 
 if (!defined('ABSPATH')) {
-    wp_die('Direct access not allowed.');
+    exit;
 }
 
 class Insertabot_Security {

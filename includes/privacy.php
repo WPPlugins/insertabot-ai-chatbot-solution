@@ -7,7 +7,7 @@
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
-    wp_die( 'Direct access not allowed.' );
+    exit;
 }
 
 add_filter( 'wp_privacy_personal_data_exporters', 'insertabot_register_personal_data_exporter' );
