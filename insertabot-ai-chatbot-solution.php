@@ -3,7 +3,7 @@
  * Plugin Name: Insertabot - AI Chatbot Solution
  * Plugin URI: https://insertabot.io
  * Description: Add a customizable AI chatbot to your WordPress site. Real-time web search, unlimited conversations. Get your free API key at insertabot.io
- * Version: 1.0.9
+ * Version: 1.0.10
  * Author: Mistyk Media
  * Author URI: https://mistykmedia.com
  * License: GPL v2 or later
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('INSERTABOT_VERSION', '1.0.9');
+define('INSERTABOT_VERSION', '1.0.10');
 define('INSERTABOT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('INSERTABOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('INSERTABOT_API_URL', 'https://insertabot.io');
@@ -34,7 +34,13 @@ $insertabot_required_files = array(
     'includes/admin-settings.php',
     'includes/rest.php',
     'includes/privacy.php',
+    'includes/diagnostics.php',
 );
+
+// Optional: WP-CLI commands (only loaded when WP-CLI is active).
+if ( defined( 'WP_CLI' ) && WP_CLI && file_exists( INSERTABOT_PLUGIN_DIR . 'includes/class-wpcli.php' ) ) {
+    $insertabot_required_files[] = 'includes/class-wpcli.php';
+}
 
 foreach ( $insertabot_required_files as $insertabot_file ) {
     if ( file_exists( INSERTABOT_PLUGIN_DIR . $insertabot_file ) ) {
@@ -163,12 +169,63 @@ class Insertabot_Plugin {
     }
     
     /**
-     * Shortcode handler
+     * Shortcode handler — [insertabot]
+     *
+     * By default the widget auto-injects into wp_footer. This shortcode allows
+     * embedding the chat launcher button at a specific position within page
+     * content. Pass `mode="inline"` to render an inline chat container instead
+     * of the floating button.
+     *
+     * Attributes:
+     *   mode    - 'button' (default) or 'inline'
+     *   label   - Custom button label (default: "Chat with us")
+     *   height  - Inline chat container height in px (default: 500)
+     *
+     * Example:
+     *   [insertabot mode="button" label="Ask our AI"]
+     *   [insertabot mode="inline" height="600"]
+     *
+     * @param array $atts Shortcode attributes.
+     * @return string HTML markup.
      */
-    public function shortcode_handler($atts) {
-        // This is handled by the widget script, just return empty
-        // The widget automatically appears when the script is loaded
-        return '';
+    public function shortcode_handler( $atts ) {
+        // Only render if the chatbot is enabled and configured.
+        if ( ! get_option( 'insertabot_enabled', false ) ) {
+            return '';
+        }
+
+        if ( ! class_exists( 'Insertabot_Security' ) || Insertabot_Security::get_api_key() === '' ) {
+            return '';
+        }
+
+        $atts = shortcode_atts(
+            array(
+                'mode'   => 'button',
+                'label'  => __( 'Chat with us', 'insertabot-ai-chatbot-solution' ),
+                'height' => 500,
+            ),
+            $atts,
+            'insertabot'
+        );
+
+        $mode   = sanitize_text_field( $atts['mode'] );
+        $label  = sanitize_text_field( $atts['label'] );
+        $height = absint( $atts['height'] );
+
+        if ( 'inline' === $mode ) {
+            return sprintf(
+                '<div class="insertabot-inline-chat" data-insertabot-mode="inline" style="min-height:%dpx;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;" aria-label="%s"></div>',
+                $height,
+                esc_attr__( 'AI Chat', 'insertabot-ai-chatbot-solution' )
+            );
+        }
+
+        // Default: render a launcher button that triggers the floating widget.
+        return sprintf(
+            '<button type="button" class="insertabot-launch-button" data-insertabot-launch style="display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:#667eea;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:16px;font-weight:600;transition:background 0.2s;" aria-label="%s">%s</button>',
+            esc_attr( $label ),
+            esc_html( $label )
+        );
     }
     
     /**

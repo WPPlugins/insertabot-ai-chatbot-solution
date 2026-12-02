@@ -111,11 +111,29 @@ final class Insertabot_Admin_Settings {
 	public static function sanitize_api_key($value): string {
 		$value = is_string($value) ? sanitize_text_field($value) : '';
 
+		// Check if the "clear key" checkbox was submitted alongside a blank field.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified by Settings API
+		$clear_key = isset( $_POST['insertabot_clear_key'] ) && '1' === $_POST['insertabot_clear_key'];
+
 		// Empty submission — the field is always blank by design (key is never pre-filled).
-		// Only clear the stored key if there isn't one already; otherwise treat as no-change.
 		if ($value === '') {
+			if ( $clear_key ) {
+				// Admin explicitly requested to clear the stored key.
+				if ( class_exists( 'Insertabot_Security' ) ) {
+					Insertabot_Security::store_api_key( '' );
+				}
+				delete_option( self::OPTION_CUST_ID );
+				add_settings_error(
+					'insertabot_settings_messages',
+					'insertabot_key_cleared',
+					esc_html__( 'API key and cached customer ID have been cleared.', 'insertabot-ai-chatbot-solution' ),
+					'success'
+				);
+				return '';
+			}
+
 			if (class_exists('Insertabot_Security') && Insertabot_Security::get_api_key() !== '') {
-				// Key already stored — blank field means "leave it alone".
+				// Key already stored — blank field without clear checkbox means "leave it alone".
 				return '';
 			}
 			// No key stored yet — nothing to clear.
@@ -161,30 +179,23 @@ final class Insertabot_Admin_Settings {
 			}
 		}
 
-		// Resolve and cache the customer_id from the Worker so future
-		// ephemeral tokens can use the O(1) v2 format.  A failure here is
-		// non-fatal — the plugin will fall back to the v1 O(N) format.
+		// Resolve and cache the customer_id asynchronously on shutdown so the
+		// admin settings page renders immediately. A failure is non-fatal —
+		// the plugin falls back to the v1 O(N) token format until the next save.
 		$api_base = self::get_api_base();
-		if (!empty($api_base)) {
-			$customer_id = self::resolve_customer_id($value, $api_base);
-			if ($customer_id) {
-				update_option(self::OPTION_CUST_ID, $customer_id);
-				add_settings_error(
-					'insertabot_settings_messages',
-					'insertabot_customer_id_cached',
-					esc_html__('API key validated and customer ID cached successfully.', 'insertabot-ai-chatbot-solution'),
-					'success'
-				);
-			} else {
-				// Clear any stale customer_id
-				delete_option(self::OPTION_CUST_ID);
-				add_settings_error(
-					'insertabot_settings_messages',
-					'insertabot_customer_id_warning',
-					esc_html__('API key saved but could not resolve customer ID. Widget will use legacy token format (slower). Check API Base URL.', 'insertabot-ai-chatbot-solution'),
-					'warning'
-				);
-			}
+		if ( ! empty( $api_base ) ) {
+			add_action(
+				'shutdown',
+				function () use ( $value, $api_base ) {
+					$customer_id = self::resolve_customer_id( $value, $api_base );
+					if ( $customer_id ) {
+						update_option( self::OPTION_CUST_ID, $customer_id );
+					} else {
+						delete_option( self::OPTION_CUST_ID );
+					}
+				},
+				100
+			);
 		}
 
 		// Return empty to avoid saving plaintext in options
@@ -315,6 +326,16 @@ final class Insertabot_Admin_Settings {
 					<a href="<?php echo esc_url($dash); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('View dashboard →', 'insertabot-ai-chatbot-solution'); ?></a>
 				<?php endif; ?>
 			</p>
+			<p>
+				<label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;">
+					<input
+						type="checkbox"
+						name="insertabot_clear_key"
+						value="1"
+					/>
+					<?php esc_html_e('Clear stored API key (disconnects the chatbot)', 'insertabot-ai-chatbot-solution'); ?>
+				</label>
+			</p>
 		<?php endif; ?>
 	<?php
 	}
@@ -370,7 +391,7 @@ final class Insertabot_Admin_Settings {
 		$has_key = ($api_key !== '');
 
 		$plugin_url = defined('INSERTABOT_PLUGIN_URL') ? INSERTABOT_PLUGIN_URL : '';
-		$welcome_svg = $plugin_url ? $plugin_url . 'assets/welcome-illustration.svg' : '';
+		$welcome_img = $plugin_url ? $plugin_url . 'assets/welcome-mascot.png' : '';
 
 		$site_url = defined('INSERTABOT_WEBSITE_URL') ? INSERTABOT_WEBSITE_URL : '';
 		$signup   = $site_url ? $site_url . '/signup' : '';
@@ -437,8 +458,8 @@ final class Insertabot_Admin_Settings {
 					</div>
 
 					<div class="insertabot-welcome-image">
-						<?php if ($welcome_svg) : ?>
-							<img src="<?php echo esc_url($welcome_svg); ?>" alt="<?php echo esc_attr__('Insertabot', 'insertabot-ai-chatbot-solution'); ?>" />
+						<?php if ($welcome_img) : ?>
+							<img src="<?php echo esc_url($welcome_img); ?>" alt="<?php echo esc_attr__('Insertabot mascot', 'insertabot-ai-chatbot-solution'); ?>" />
 						<?php endif; ?>
 					</div>
 				</div>

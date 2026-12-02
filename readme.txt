@@ -3,7 +3,7 @@ Contributors: m1styk
 Tags: chatbot, ai, chat, support, customer service
 Requires at least: 6.1
 Tested up to: 7.1
-Stable tag: 1.0.9
+Stable tag: 1.0.10
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -204,6 +204,18 @@ Visit your [dashboard](https://insertabot.io/dashboard) or click the upgrade lin
 5. Real-time web search in action
 
 == Changelog ==
+
+= 1.0.10 =
+* Added: WP-CLI commands (`wp insertabot status`, `enable`, `disable`, `rekey`, `flush-customer-id`, `logs`, `clear-logs`)
+* Added: Encryption key rotation via `Insertabot_Security::rekey()` and `wp insertabot rekey`
+* Added: PHPUnit test suite with 40+ tests covering encryption, token generation, sanitizers, and config validation
+* Added: `.gitignore` to exclude `composer.lock`, vendor, and build artifacts
+* Improved: `[insertabot]` shortcode now renders a styled launcher button (mode="button") or inline chat container (mode="inline")
+* Improved: Customer ID resolution now runs on shutdown (non-blocking) instead of blocking settings save for up to 5 seconds
+* Improved: API key can now be explicitly cleared via a "Clear stored API key" checkbox in settings
+* Fix: `uninstall.php` now removes `insertabot_encryption_key` and `insertabot_customer_id` options (previously orphaned)
+* Fix: Restored `includes/diagnostics.php` — accidentally dropped from trunk in 1.0.9
+* Dev: Removed `composer.lock` from version control (library plugin, not a project)
 
 = 1.0.9 =
 * Security: Removed legacy email-only login path that was returning the API key in the response

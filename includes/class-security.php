@@ -306,6 +306,62 @@ class Insertabot_Security {
     }
     
     /**
+     * Rotate the encryption key and re-encrypt all stored data.
+     *
+     * Generates a new random key, decrypts the stored API key with the old key,
+     * then re-encrypts with the new key. The old key is overwritten atomically.
+     *
+     * @return bool True on success, false if no key was stored or re-encryption failed.
+     */
+    public static function rekey() {
+        $current_encrypted = get_option( 'insertabot_api_key_encrypted', '' );
+
+        if ( empty( $current_encrypted ) ) {
+            // Nothing to re-encrypt — still rotate the key for future use.
+            $new_key = wp_generate_password( 64, true, true );
+            update_option( 'insertabot_encryption_key', $new_key, false );
+            return true;
+        }
+
+        // Decrypt with the current key.
+        $plaintext = self::decrypt( $current_encrypted );
+        if ( false === $plaintext || '' === $plaintext ) {
+            return false;
+        }
+
+        // Generate a new key and atomically swap it.
+        $new_key = wp_generate_password( 64, true, true );
+        $old_key = get_option( 'insertabot_encryption_key', '' );
+
+        // Install the new key.
+        update_option( 'insertabot_encryption_key', $new_key, false );
+
+        // Clear the cached sodium availability so encrypt() uses the new key.
+        self::$sodium_available = null;
+
+        // Re-encrypt with the new key.
+        $re_encrypted = self::encrypt( $plaintext );
+        if ( false === $re_encrypted || '' === $re_encrypted ) {
+            // Roll back to the old key on failure.
+            update_option( 'insertabot_encryption_key', $old_key, false );
+            self::$sodium_available = null;
+            return false;
+        }
+
+        $stored = update_option( 'insertabot_api_key_encrypted', $re_encrypted, false );
+
+        if ( ! $stored ) {
+            // Roll back.
+            update_option( 'insertabot_encryption_key', $old_key, false );
+            self::$sodium_available = null;
+            return false;
+        }
+
+        self::log_event( 'encryption_key_rotated' );
+        return true;
+    }
+
+    /**
      * Sanitize and validate API key format
      * 
      * @param string $api_key The API key to validate

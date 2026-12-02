@@ -154,13 +154,16 @@
 
 .insertabot-welcome-image {
   flex-shrink: 0;
-  width: 300px;
+  width: 320px;
 }
 
 .insertabot-welcome-image img {
   width: 100%;
   height: auto;
   display: block;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.15);
 }
 
 /* Toggle Switch */
