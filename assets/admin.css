@@ -365,3 +365,13 @@
     transition: none;
   }
 }
+
+/* Display rules */
+.insertabot-display-locations {
+  margin: 10px 0 6px 24px;
+}
+
+.insertabot-display-locations label {
+  display: inline-block;
+  margin-bottom: 4px;
+}

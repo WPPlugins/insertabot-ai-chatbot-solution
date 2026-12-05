@@ -106,6 +106,205 @@ final class Insertabot_Admin_Settings {
 			self::PAGE_SLUG,
 			'insertabot_main_section'
 		);
+
+		self::register_display_settings();
+	}
+
+	/**
+	 * Register the display-rule settings, section and fields.
+	 */
+	private static function register_display_settings(): void {
+		if ( ! class_exists( 'Insertabot_Display_Rules' ) ) {
+			return;
+		}
+
+		register_setting(
+			'insertabot_settings_group',
+			Insertabot_Display_Rules::OPTION_SCOPE,
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( 'Insertabot_Display_Rules', 'sanitize_scope' ),
+				'default'           => Insertabot_Display_Rules::SCOPE_ALL,
+			)
+		);
+
+		register_setting(
+			'insertabot_settings_group',
+			Insertabot_Display_Rules::OPTION_LOCATIONS,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( 'Insertabot_Display_Rules', 'sanitize_locations' ),
+				'default'           => array(),
+			)
+		);
+
+		register_setting(
+			'insertabot_settings_group',
+			Insertabot_Display_Rules::OPTION_EXCLUDE_IDS,
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( 'Insertabot_Display_Rules', 'sanitize_exclude_ids' ),
+				'default'           => '',
+			)
+		);
+
+		register_setting(
+			'insertabot_settings_group',
+			Insertabot_Display_Rules::OPTION_HIDE_LOGGED_IN,
+			array(
+				'type'              => 'boolean',
+				'sanitize_callback' => array( 'Insertabot_Display_Rules', 'sanitize_hide_logged_in' ),
+				'default'           => false,
+			)
+		);
+
+		add_settings_section(
+			'insertabot_display_section',
+			esc_html__( 'Where the Chatbot Appears', 'insertabot-ai-chatbot-solution' ),
+			array( __CLASS__, 'section_display' ),
+			self::PAGE_SLUG
+		);
+
+		add_settings_field(
+			Insertabot_Display_Rules::OPTION_SCOPE,
+			esc_html__( 'Show on', 'insertabot-ai-chatbot-solution' ),
+			array( __CLASS__, 'field_display_scope' ),
+			self::PAGE_SLUG,
+			'insertabot_display_section'
+		);
+
+		add_settings_field(
+			Insertabot_Display_Rules::OPTION_EXCLUDE_IDS,
+			esc_html__( 'Never show on', 'insertabot-ai-chatbot-solution' ),
+			array( __CLASS__, 'field_exclude_ids' ),
+			self::PAGE_SLUG,
+			'insertabot_display_section',
+			array( 'label_for' => 'insertabot_exclude_ids' )
+		);
+
+		add_settings_field(
+			Insertabot_Display_Rules::OPTION_HIDE_LOGGED_IN,
+			esc_html__( 'Logged-in users', 'insertabot-ai-chatbot-solution' ),
+			array( __CLASS__, 'field_hide_logged_in' ),
+			self::PAGE_SLUG,
+			'insertabot_display_section'
+		);
+	}
+
+	/**
+	 * Areas of the site the widget can be limited to.
+	 *
+	 * @return array<string, string> Location token => label.
+	 */
+	private static function get_location_choices(): array {
+		$choices = array(
+			Insertabot_Display_Rules::LOCATION_FRONT_PAGE => __( 'Front page', 'insertabot-ai-chatbot-solution' ),
+		);
+
+		$post_types = get_post_types( array( 'public' => true ), 'objects' );
+		foreach ( $post_types as $post_type ) {
+			if ( 'attachment' === $post_type->name ) {
+				continue;
+			}
+			$label = isset( $post_type->labels->name ) ? (string) $post_type->labels->name : (string) $post_type->name;
+			$choices[ Insertabot_Display_Rules::POST_TYPE_PREFIX . $post_type->name ] = $label;
+		}
+
+		$choices[ Insertabot_Display_Rules::LOCATION_ARCHIVES ] = __( 'Blog index, archives and search results', 'insertabot-ai-chatbot-solution' );
+
+		return $choices;
+	}
+
+	public static function section_display(): void {
+		?>
+		<p>
+			<?php esc_html_e( 'The floating chat button appears on every page by default. Use these rules to limit where it shows.', 'insertabot-ai-chatbot-solution' ); ?>
+			<?php
+			printf(
+				/* translators: %s: the [insertabot] shortcode */
+				esc_html__( 'A page that contains the %s shortcode always loads the chatbot.', 'insertabot-ai-chatbot-solution' ),
+				'<code>[insertabot]</code>'
+			);
+			?>
+		</p>
+		<?php
+	}
+
+	public static function field_display_scope(): void {
+		$scope    = Insertabot_Display_Rules::get_scope();
+		$selected = Insertabot_Display_Rules::get_locations();
+		?>
+		<fieldset>
+			<legend class="screen-reader-text"><span><?php esc_html_e( 'Show on', 'insertabot-ai-chatbot-solution' ); ?></span></legend>
+			<label>
+				<input
+					type="radio"
+					name="<?php echo esc_attr( Insertabot_Display_Rules::OPTION_SCOPE ); ?>"
+					value="<?php echo esc_attr( Insertabot_Display_Rules::SCOPE_ALL ); ?>"
+					<?php checked( $scope, Insertabot_Display_Rules::SCOPE_ALL ); ?>
+				/>
+				<?php esc_html_e( 'Entire site', 'insertabot-ai-chatbot-solution' ); ?>
+			</label>
+			<br />
+			<label>
+				<input
+					type="radio"
+					name="<?php echo esc_attr( Insertabot_Display_Rules::OPTION_SCOPE ); ?>"
+					value="<?php echo esc_attr( Insertabot_Display_Rules::SCOPE_SELECTED ); ?>"
+					<?php checked( $scope, Insertabot_Display_Rules::SCOPE_SELECTED ); ?>
+				/>
+				<?php esc_html_e( 'Only the areas ticked below', 'insertabot-ai-chatbot-solution' ); ?>
+			</label>
+		</fieldset>
+		<fieldset class="insertabot-display-locations">
+			<legend class="screen-reader-text"><span><?php esc_html_e( 'Areas', 'insertabot-ai-chatbot-solution' ); ?></span></legend>
+			<?php foreach ( self::get_location_choices() as $token => $label ) : ?>
+				<label>
+					<input
+						type="checkbox"
+						name="<?php echo esc_attr( Insertabot_Display_Rules::OPTION_LOCATIONS ); ?>[]"
+						value="<?php echo esc_attr( $token ); ?>"
+						<?php checked( in_array( $token, $selected, true ) ); ?>
+					/>
+					<?php echo esc_html( $label ); ?>
+				</label>
+				<br />
+			<?php endforeach; ?>
+		</fieldset>
+		<p class="description"><?php esc_html_e( 'The ticked areas only apply when "Only the areas ticked below" is selected.', 'insertabot-ai-chatbot-solution' ); ?></p>
+		<?php
+	}
+
+	public static function field_exclude_ids(): void {
+		$ids = Insertabot_Display_Rules::get_excluded_ids();
+		?>
+		<input
+			type="text"
+			id="insertabot_exclude_ids"
+			name="<?php echo esc_attr( Insertabot_Display_Rules::OPTION_EXCLUDE_IDS ); ?>"
+			value="<?php echo esc_attr( implode( ', ', $ids ) ); ?>"
+			class="regular-text code"
+			placeholder="12, 345"
+			autocomplete="off"
+		/>
+		<p class="description"><?php esc_html_e( 'Comma-separated post or page IDs. The floating chat button is not shown on these, whatever is selected above.', 'insertabot-ai-chatbot-solution' ); ?></p>
+		<?php
+	}
+
+	public static function field_hide_logged_in(): void {
+		?>
+		<label>
+			<input
+				type="checkbox"
+				id="insertabot_hide_logged_in"
+				name="<?php echo esc_attr( Insertabot_Display_Rules::OPTION_HIDE_LOGGED_IN ); ?>"
+				value="1"
+				<?php checked( Insertabot_Display_Rules::hides_logged_in() ); ?>
+			/>
+			<?php esc_html_e( 'Hide the chatbot from logged-in users', 'insertabot-ai-chatbot-solution' ); ?>
+		</label>
+		<p class="description"><?php esc_html_e( 'Applies everywhere, including the shortcode. While this is on you will not see the chatbot yourself unless you log out.', 'insertabot-ai-chatbot-solution' ); ?></p>
+		<?php
 	}
 
 	public static function sanitize_api_key($value): string {
@@ -448,7 +647,7 @@ final class Insertabot_Admin_Settings {
 						<div class="insertabot-features">
 							<h3><span class="dashicons dashicons-star-filled" style="font-size: 1.2em; vertical-align: middle;"></span> What Free Tier Includes:</h3>
 							<ul>
-								<li><span class="dashicons dashicons-admin-users"></span> <strong>20 AI conversations per day</strong></li>
+								<li><span class="dashicons dashicons-admin-users"></span> <strong>20 AI messages per day</strong></li>
 								<li><span class="dashicons dashicons-search"></span> <strong>Real-time web search</strong></li>
 								<li><span class="dashicons dashicons-art"></span> Customizable colors and branding</li>
 								<li><span class="dashicons dashicons-smartphone"></span> Mobile-friendly chat widget</li>
@@ -480,7 +679,7 @@ final class Insertabot_Admin_Settings {
 					<div class="insertabot-upgrade-content">
 						<div class="insertabot-upgrade-icon"><span class="dashicons dashicons-performance"></span></div>
 						<h2>Upgrade to Pro - $9.99/month</h2>
-						<p class="insertabot-upgrade-subtitle">Get unlimited AI conversations + real-time web search</p>
+						<p class="insertabot-upgrade-subtitle">Get 500 messages per day + real-time web search</p>
 
 						<div class="insertabot-upgrade-features">
 							<div class="insertabot-upgrade-col">
@@ -494,8 +693,7 @@ final class Insertabot_Admin_Settings {
 							<div class="insertabot-upgrade-col insertabot-upgrade-col-pro">
 								<h3>Pro ($9.99/mo)</h3>
 								<ul>
-									<li><span class="dashicons dashicons-star-filled"></span> <strong>Unlimited</strong> playground messages</li>
-									<li><span class="dashicons dashicons-star-filled"></span> <strong>500</strong> embedded messages/month</li>
+									<li><span class="dashicons dashicons-star-filled"></span> <strong>500</strong> messages/day</li>
 									<li><span class="dashicons dashicons-star-filled"></span> <strong>Priority support</strong></li>
 							</ul>
 						</div>

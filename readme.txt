@@ -3,12 +3,12 @@ Contributors: m1styk
 Tags: chatbot, ai, chat, support, customer service
 Requires at least: 6.1
 Tested up to: 7.1
-Stable tag: 1.0.10
+Stable tag: 1.0.11
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Add a customizable AI chatbot to your WordPress site. Real-time web search, unlimited conversations. Get started free!
+Add a customizable AI chatbot to your WordPress site. Real-time web search. 20 free messages a day, no credit card required.
 
 == Description ==
 
@@ -40,8 +40,7 @@ Add a customizable AI chatbot to your WordPress site. Real-time web search, unli
 * Mobile-optimized widget
 
 **Pro Plan - $9.99/month**
-* Unlimited playground messages
-* 500 embedded messages/month
+* 500 messages per day
 * Priority support
 * Advanced analytics
 
@@ -61,14 +60,6 @@ Add a customizable AI chatbot to your WordPress site. Real-time web search, unli
 2. **Get API Key** - Sign up free at insertabot.io
 3. **Paste & Enable** - Enter your API key and toggle on
 4. **Done!** - Your AI chatbot is now live on your site
-
-###  Why Users Love It
-
-> "Set up in 5 minutes. Visitors are actually using it. Best $10/month I spend." - Sarah, blogger
-
-> "The real-time web search is a game changer. Answers are always current." - Mike, e-commerce owner
-
-> "Free tier is perfect for testing. Upgraded after seeing how well it works." - Jessica, startup founder
 
 ###  Technical Details
 
@@ -143,7 +134,7 @@ No credit card required. 20 messages per day included.
 2. Go to **Plugins** > **Add New**
 3. Search for "Insertabot"
 4. Click **Install Now**, then **Activate**
-5. Go to **Insertabot** in your admin menu
+5. Go to **Settings** > **Insertabot**
 6. Get your free API key from [insertabot.io](https://insertabot.io/signup)
 7. Paste your API key and enable the chatbot
 8. Done! The chat widget will appear automatically on your site.
@@ -155,7 +146,7 @@ No credit card required. 20 messages per day included.
 3. Go to **Plugins** > **Add New** > **Upload Plugin**
 4. Choose the zip file and click **Install Now**
 5. Click **Activate Plugin**
-6. Follow steps 5-9 from automatic installation above
+6. Follow steps 5-8 from automatic installation above
 
 == Frequently Asked Questions ==
 
@@ -177,7 +168,15 @@ No. The script loads asynchronously and is hosted on a fast CDN. Your site speed
 
 = What if I exceed 20 messages per day? =
 
-The free plan resets daily at midnight. For unlimited messages, upgrade to Pro for $9.99/month.
+The free plan resets daily at midnight. For 500 messages per day, upgrade to Pro for $9.99/month.
+
+= Can I choose which pages show the chatbot? =
+
+Yes. Under **Settings** > **Insertabot** > **Where the Chatbot Appears** you can show it on the entire site or only on selected areas (front page, posts, pages, other content types, archives), exclude individual posts or pages by ID, and hide it from logged-in users.
+
+= Can I put a chat button inside my content? =
+
+Yes. Add the `[insertabot]` shortcode to a post or page to place a button that opens the chat. Change the text with `[insertabot label="Ask our AI"]`. A page that contains the shortcode loads the chatbot even if your display rules would otherwise leave it out.
 
 = Can I use it with page builders? =
 
@@ -204,6 +203,15 @@ Visit your [dashboard](https://insertabot.io/dashboard) or click the upgrade lin
 5. Real-time web search in action
 
 == Changelog ==
+
+= 1.0.11 =
+* Added: Display rules in Settings > Insertabot — show the chatbot on the entire site or only on selected areas (front page, content types, archives), exclude individual posts or pages by ID, and hide it from logged-in users
+* Added: `insertabot_should_display` filter for developers
+* Fix: The `[insertabot]` shortcode button now opens the chat when clicked — in 1.0.10 it rendered but did nothing
+* Fix: Readme and settings text now state the actual limits — Free: 20 messages per day, Pro: 500 messages per day
+* Fix: Installation steps now point to Settings > Insertabot
+* Changed: Removed the testimonials section from the plugin description
+* Dev: Fixed the PHPUnit bootstrap load order so the test suite runs; added display-rule tests
 
 = 1.0.10 =
 * Added: WP-CLI commands (`wp insertabot status`, `enable`, `disable`, `rekey`, `flush-customer-id`, `logs`, `clear-logs`)
@@ -273,6 +281,9 @@ Visit your [dashboard](https://insertabot.io/dashboard) or click the upgrade lin
 * Customizable appearance
 
 == Upgrade Notice ==
+
+= 1.0.11 =
+Adds display rules so you can choose where the chatbot appears, and fixes the [insertabot] shortcode button, which did nothing when clicked in 1.0.10.
 
 = 1.0.9 =
 Security and type-safety hardening release. Removes a legacy login path that exposed API keys, adds circuit breakers for AI and search, and tightens response validation. Upgrade recommended for all users.

@@ -11,26 +11,14 @@
 // inside WP-CLI test scaffold, which this file does not require.
 
 // ---------------------------------------------------------------------------
-// 1. Autoload the plugin's classmap (includes/)
+// 1. Define ABSPATH before anything is loaded
 // ---------------------------------------------------------------------------
-$plugin_dir = dirname( __DIR__ );
-$classmap   = $plugin_dir . '/includes/';
-
-$files = glob( $classmap . '*.php' );
-if ( $files ) {
-    foreach ( $files as $file ) {
-        require_once $file;
-    }
-}
-
-// Also load the main plugin file (defines constants and the main class)
-$main_file = $plugin_dir . '/insertabot-ai-chatbot-solution.php';
-if ( file_exists( $main_file ) ) {
-    // Define ABSPATH so the main file doesn't exit early.
-    if ( ! defined( 'ABSPATH' ) ) {
-        define( 'ABSPATH', true );
-    }
-    require_once $main_file;
+// Every plugin file bails out (some with exit) when ABSPATH is undefined, so
+// this has to come first. Previously the includes were loaded before ABSPATH
+// and before the mocks below existed, which ended the PHP process silently
+// and PHPUnit reported success without running a single test.
+if ( ! defined( 'ABSPATH' ) ) {
+    define( 'ABSPATH', true );
 }
 
 // ---------------------------------------------------------------------------
@@ -331,7 +319,8 @@ if ( ! function_exists( 'register_deactivation_hook' ) ) {
 
 if ( ! function_exists( 'wp_enqueue_script' ) ) {
     function wp_enqueue_script( $handle, $src = '', $deps = array(), $ver = false, $in_footer = false ) {
-        // No-op.
+        global $_insertabot_test_enqueued;
+        $_insertabot_test_enqueued[] = $handle;
     }
 }
 
@@ -383,18 +372,119 @@ if ( ! class_exists( 'WP_REST_Response' ) ) {
     }
 }
 
+// -- Request context (conditional tags) and asset recording ------------------
+//
+// Tests describe the current front-end request by writing to
+// $_insertabot_test_request, e.g. array( 'is_singular' => true, 'post_type' => 'page' ).
+
+$_insertabot_test_request  = array();
+$_insertabot_test_enqueued = array();
+
+/**
+ * Read one value describing the simulated front-end request.
+ *
+ * @param string $key     Request property.
+ * @param mixed  $default Value when the test did not set it.
+ * @return mixed
+ */
+function insertabot_test_request_value( $key, $default = false ) {
+    global $_insertabot_test_request;
+    return array_key_exists( $key, (array) $_insertabot_test_request ) ? $_insertabot_test_request[ $key ] : $default;
+}
+
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+    function is_user_logged_in() {
+        return (bool) insertabot_test_request_value( 'logged_in' );
+    }
+}
+
+if ( ! function_exists( 'is_front_page' ) ) {
+    function is_front_page() {
+        return (bool) insertabot_test_request_value( 'is_front_page' );
+    }
+}
+
+if ( ! function_exists( 'is_home' ) ) {
+    function is_home() {
+        return (bool) insertabot_test_request_value( 'is_home' );
+    }
+}
+
+if ( ! function_exists( 'is_singular' ) ) {
+    function is_singular( $post_types = '' ) {
+        return (bool) insertabot_test_request_value( 'is_singular' );
+    }
+}
+
+if ( ! function_exists( 'get_queried_object_id' ) ) {
+    function get_queried_object_id() {
+        return (int) insertabot_test_request_value( 'object_id', 0 );
+    }
+}
+
+if ( ! function_exists( 'get_post_type' ) ) {
+    function get_post_type( $post = null ) {
+        return insertabot_test_request_value( 'post_type', false );
+    }
+}
+
+if ( ! function_exists( 'shortcode_atts' ) ) {
+    function shortcode_atts( $pairs, $atts, $shortcode = '' ) {
+        $atts = (array) $atts;
+        $out  = array();
+        foreach ( $pairs as $name => $default ) {
+            $out[ $name ] = array_key_exists( $name, $atts ) ? $atts[ $name ] : $default;
+        }
+        return $out;
+    }
+}
+
+if ( ! function_exists( 'absint' ) ) {
+    function absint( $value ) {
+        return abs( (int) $value );
+    }
+}
+
+if ( ! function_exists( 'esc_attr__' ) ) {
+    function esc_attr__( $text, $domain = '' ) {
+        return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+    }
+}
+
 // ---------------------------------------------------------------------------
-// 3. Helper: reset test state between tests
+// 3. Load the plugin (includes/ classmap, then the main file)
+// ---------------------------------------------------------------------------
+$plugin_dir = dirname( __DIR__ );
+$classmap   = $plugin_dir . '/includes/';
+
+$files = glob( $classmap . '*.php' );
+if ( $files ) {
+    foreach ( $files as $file ) {
+        require_once $file;
+    }
+}
+
+// Also load the main plugin file (defines constants and the main class)
+$main_file = $plugin_dir . '/insertabot-ai-chatbot-solution.php';
+if ( file_exists( $main_file ) ) {
+    require_once $main_file;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Helper: reset test state between tests
 // ---------------------------------------------------------------------------
 
 /**
- * Reset all test option and transient stores.
+ * Reset all test option, transient, request-context and enqueue stores.
  */
 function insertabot_test_reset() {
     global $_insertabot_test_options, $_insertabot_test_transients, $_insertabot_http_response;
+    global $_insertabot_test_request, $_insertabot_test_enqueued;
     $_insertabot_test_options    = array();
     $_insertabot_test_transients = array();
     $_insertabot_http_response   = null;
+    $_insertabot_test_request    = array();
+    $_insertabot_test_enqueued   = array();
 
     // Re-seed the encryption key so tests don't collide.
     $_insertabot_test_options['insertabot_encryption_key'] = wp_generate_password( 64, true, true );

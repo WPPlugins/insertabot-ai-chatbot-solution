@@ -82,6 +82,7 @@
    */
   function loadWidget(sessionToken, baseUrl) {
     if (!validateSessionToken(sessionToken)) {
+      widgetLoadFailed = true;
       console.error('[Insertabot] Session token validation failed; widget will not load.');
       return;
     }
@@ -93,6 +94,7 @@
     s.setAttribute('data-api-base', baseUrl);
 
     s.onerror = function () {
+      widgetLoadFailed = true;
       console.error('[Insertabot] Failed to load widget script from: ' + s.src);
     };
 
@@ -111,6 +113,73 @@
     console.error('[Insertabot] Missing or invalid apiBase in config.');
     return;
   }
+
+  // ── Shortcode launcher buttons ────────────────────────────────────────────
+  //
+  // [insertabot] renders <button data-insertabot-launch>. The remote widget
+  // builds a floating launcher (#ib-launcher) that toggles the chat frame
+  // (#ib-chat-frame). A shortcode button opens the chat by clicking that
+  // launcher. If the widget has not finished loading yet, the open is retried
+  // until the launcher exists or the wait times out.
+
+  var LAUNCH_WAIT_MS   = 15000;
+  var LAUNCH_POLL_MS   = 250;
+  var launchPollTimer  = null;
+  var widgetLoadFailed = false;
+
+  function isChatOpen() {
+    var frame = document.getElementById('ib-chat-frame');
+    // The widget toggles the frame's inline display between "none" and "flex".
+    return !!frame && frame.style.display !== '' && frame.style.display !== 'none';
+  }
+
+  /**
+   * Open the chat if the widget is ready.
+   * @returns {boolean} true when the widget is ready (chat is now open).
+   */
+  function openChat() {
+    var launcher = document.getElementById('ib-launcher');
+    if (!launcher) return false;
+    // The launcher is a toggle: only click it when the chat is closed.
+    if (!isChatOpen()) launcher.click();
+    return true;
+  }
+
+  function requestOpenChat(button) {
+    if (openChat()) return;
+
+    if (widgetLoadFailed) {
+      console.error('[Insertabot] Chat widget failed to load; cannot open chat.');
+      return;
+    }
+    if (launchPollTimer) return; // already waiting for the widget
+
+    var started = Date.now();
+    if (button) button.setAttribute('aria-busy', 'true');
+
+    launchPollTimer = setInterval(function () {
+      var opened   = openChat();
+      var timedOut = Date.now() - started >= LAUNCH_WAIT_MS;
+      if (!opened && !timedOut && !widgetLoadFailed) return;
+
+      clearInterval(launchPollTimer);
+      launchPollTimer = null;
+      if (button) button.removeAttribute('aria-busy');
+      if (!opened) {
+        console.error('[Insertabot] Chat widget did not become ready; cannot open chat.');
+      }
+    }, LAUNCH_POLL_MS);
+  }
+
+  document.addEventListener('click', function (evt) {
+    var target = evt.target;
+    var button = target && typeof target.closest === 'function'
+      ? target.closest('[data-insertabot-launch]')
+      : null;
+    if (!button) return;
+    evt.preventDefault();
+    requestOpenChat(button);
+  });
 
   // ── Step 1: fetch the ephemeral HMAC token from WordPress ─────────────────
   //
@@ -166,6 +235,7 @@
       loadWidget(json.session_token, baseUrl);
     })
     .catch(function (err) {
+      widgetLoadFailed = true;
       var msg = (err && err.name === 'AbortError')
         ? 'Request timed out'
         : (err && err.message ? err.message : 'Unknown error');

@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Insertabot - AI Chatbot Solution
  * Plugin URI: https://insertabot.io
- * Description: Add a customizable AI chatbot to your WordPress site. Real-time web search, unlimited conversations. Get your free API key at insertabot.io
- * Version: 1.0.10
+ * Description: Add a customizable AI chatbot to your WordPress site. Real-time web search. 20 free messages a day. Get your free API key at insertabot.io
+ * Version: 1.0.11
  * Author: Mistyk Media
  * Author URI: https://mistykmedia.com
  * License: GPL v2 or later
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('INSERTABOT_VERSION', '1.0.10');
+define('INSERTABOT_VERSION', '1.0.11');
 define('INSERTABOT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('INSERTABOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('INSERTABOT_API_URL', 'https://insertabot.io');
@@ -31,6 +31,7 @@ define('INSERTABOT_WEBSITE_URL', 'https://insertabot.io');
 $insertabot_missing_files = array();
 $insertabot_required_files = array(
     'includes/class-security.php',
+    'includes/display-rules.php',
     'includes/admin-settings.php',
     'includes/rest.php',
     'includes/privacy.php',
@@ -76,6 +77,14 @@ if ( ! empty( $insertabot_missing_files ) ) {
 class Insertabot_Plugin {
     
     private static $instance = null;
+
+    /**
+     * Whether the [insertabot] shortcode rendered on this request. A page that
+     * places the shortcode always loads the widget, whatever the location rules say.
+     *
+     * @var bool
+     */
+    private $shortcode_rendered = false;
     
     /**
      * Get singleton instance
@@ -144,6 +153,16 @@ class Insertabot_Plugin {
             return;
         }
 
+        // Display rules (Settings > Insertabot). A shortcode placed on the page
+        // loads the widget even where it would not appear automatically.
+        if (
+            ! $this->shortcode_rendered
+            && class_exists( 'Insertabot_Display_Rules' )
+            && ! Insertabot_Display_Rules::should_display()
+        ) {
+            return;
+        }
+
         // Use encrypted storage API (do not read the raw value for output)
         $api_key = class_exists( 'Insertabot_Security' ) ? Insertabot_Security::get_api_key() : '';
         if (empty($api_key)) {
@@ -197,6 +216,15 @@ class Insertabot_Plugin {
         if ( ! class_exists( 'Insertabot_Security' ) || Insertabot_Security::get_api_key() === '' ) {
             return '';
         }
+
+        // Respect "hide from logged-in users" so the button never renders
+        // on a page where the widget will not load.
+        if ( class_exists( 'Insertabot_Display_Rules' ) && ! Insertabot_Display_Rules::is_visitor_allowed() ) {
+            return '';
+        }
+
+        // Tell add_widget_script() to load the widget on this page.
+        $this->shortcode_rendered = true;
 
         $atts = shortcode_atts(
             array(

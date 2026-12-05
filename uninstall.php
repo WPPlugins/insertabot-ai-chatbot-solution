@@ -19,3 +19,7 @@ delete_option( 'insertabot_api_key_encrypted' );
 delete_option( 'insertabot_encryption_key' );
 delete_option( 'insertabot_customer_id' );
 delete_option( 'insertabot_security_logs' );
+delete_option( 'insertabot_display_scope' );
+delete_option( 'insertabot_display_locations' );
+delete_option( 'insertabot_exclude_ids' );
+delete_option( 'insertabot_hide_logged_in' );
